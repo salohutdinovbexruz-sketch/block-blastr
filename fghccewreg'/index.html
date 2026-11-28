@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Block Puzzle</title>
+  <style>
+    :root {
+      --bg: #24569b;
+      --bg2: #183e78;
+      --board: #1a3b6d;
+      --cell: #234985;
+      --line: rgba(138, 187, 255, .10);
+      --white: #eef6ff;
+      --yellow: #ffc94b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; height: 100%; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: Arial, "Segoe UI", sans-serif;
+      color: var(--white);
+      background:
+        radial-gradient(circle at 20% 12%, rgba(80, 155, 255, .30), transparent 28%),
+        radial-gradient(circle at 82% 88%, rgba(4, 28, 79, .34), transparent 30%),
+        linear-gradient(145deg, #2b67ae 0%, var(--bg) 48%, var(--bg2) 100%);
+      user-select: none;
+    }
+    body::after {
+      content: "";
+      position: fixed;
+      width: 560px;
+      height: 560px;
+      right: -260px;
+      bottom: -280px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,95,180,.24), rgba(93,128,255,.12) 38%, transparent 68%);
+      filter: blur(20px);
+      animation: aura 9s ease-in-out infinite alternate;
+      pointer-events: none;
+    }
+    @keyframes aura {
+      to { transform: translate(-110px,-90px) scale(1.2); filter: blur(28px) hue-rotate(28deg); }
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: -50%;
+      opacity: .10;
+      background:
+        linear-gradient(120deg, transparent 46%, rgba(255,255,255,.16) 50%, transparent 54%);
+      background-size: 180px 180px;
+      animation: shine 16s linear infinite;
+      pointer-events: none;
+    }
+    @keyframes shine { to { transform: translate(180px, 180px); } }
+
+    .game {
+      width: min(520px, 100vw);
+      height: 100dvh;
+      min-height: 620px;
+      margin: auto;
+      display: grid;
+      grid-template-rows: 112px min(58vh, 540px) 1fr;
+      position: relative;
+      isolation: isolate;
+    }
+    .top {
+      display: grid;
+      grid-template-columns: 120px 1fr 120px;
+      align-items: start;
+      padding: 24px 20px 0;
+    }
+    .crown {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #ffd126;
+      font-size: 22px;
+      font-weight: 800;
+      text-shadow: 0 2px 8px rgba(0,0,0,.2);
+    }
+    .crown svg { width: 30px; height: 30px; fill: currentColor; filter: drop-shadow(0 3px 4px rgba(0,0,0,.18)); }
+    .score {
+      text-align: center;
+      font-size: clamp(42px, 10vw, 58px);
+      line-height: 1;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-shadow: 0 5px 14px rgba(0,0,0,.22);
+    }
+    .score.bump { animation: scoreBump .34s ease; }
+    @keyframes scoreBump {
+      50% { color: #fff1a8; transform: scale(1.16); text-shadow: 0 0 28px rgba(255,220,90,.75); }
+    }
+    .settings {
+      justify-self: end;
+      width: 46px;
+      height: 46px;
+      border: 0;
+      border-radius: 50%;
+      background: rgba(29, 78, 137, .25);
+      color: #dbeaff;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: .18s;
+    }
+    .settings:hover { background: rgba(255,255,255,.12); transform: rotate(35deg); }
+    .settings svg { width: 29px; fill: currentColor; }
+
+    .board-wrap {
+      width: min(86vw, 448px);
+      aspect-ratio: 1;
+      justify-self: center;
+      align-self: center;
+      position: relative;
+      padding: 8px;
+      border-radius: 4px;
+      background: rgba(21, 57, 107, .68);
+      box-shadow:
+        0 14px 38px rgba(7, 30, 68, .22),
+        inset 0 1px rgba(255,255,255,.05);
+      border: 1px solid rgba(142, 194, 255, .10);
+      border-radius: 16px;
+      background:
+        linear-gradient(145deg, rgba(32,78,139,.86), rgba(20,54,104,.92)) padding-box,
+        linear-gradient(135deg, rgba(255,255,255,.14), rgba(115,170,255,.08), rgba(255,121,205,.10)) border-box;
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      grid-template-rows: repeat(10, 1fr);
+      width: 100%;
+      height: 100%;
+      gap: 2px;
+    }
+    .cell {
+      position: relative;
+      border-radius: 3px;
+      background: var(--cell);
+      box-shadow: inset 0 1px rgba(255,255,255,.025);
+      transition: background .08s, transform .12s, opacity .12s;
+    }
+    .cell.preview { background: rgba(255,255,255,.18); transform: scale(.86); }
+    .cell.invalid { background: rgba(203,72,92,.36); }
+    .cell.filled {
+      box-shadow:
+        inset 2px 2px rgba(255,255,255,.20),
+        inset -2px -2px rgba(0,0,0,.20),
+        0 3px 7px rgba(7,22,55,.18);
+      animation: blockIn .20s cubic-bezier(.2,.9,.3,1.3);
+    }
+    @keyframes blockIn {
+      from { transform: scale(.82) translateY(-8px); filter: brightness(1.35); opacity:.55; }
+      to { transform: scale(1); filter: brightness(1); opacity:1; }
+    }
+    .cell.clear { animation: clearCell .42s ease forwards; z-index: 3; }
+    @keyframes clearCell {
+      45% { transform: scale(1.12) rotate(3deg); filter: brightness(1.55); box-shadow: 0 0 14px currentColor; }
+      100% { transform: scale(0); opacity: 0; }
+    }
+
+    #particles {
+      position: fixed;
+      inset: 0;
+      z-index: 150;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .particle {
+      position: absolute;
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      box-shadow: 0 0 10px currentColor;
+      animation: particleFly .72s cubic-bezier(.1,.7,.2,1) forwards;
+    }
+    @keyframes particleFly {
+      0% { transform: translate(0,0) scale(.55) rotate(0deg); opacity: .9; }
+      65% { opacity: .75; }
+      100% { transform: translate(var(--dx),var(--dy)) scale(.06) rotate(var(--spin)); opacity: 0; }
+    }
+
+    .tray {
+      width: min(88vw, 450px);
+      height: 150px;
+      justify-self: center;
+      align-self: end;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      align-items: center;
+      justify-items: center;
+      padding-bottom: 18px;
+    }
+    .piece-slot {
+      width: 120px;
+      height: 108px;
+      display: grid;
+      place-items: center;
+      position: relative;
+      touch-action: none;
+    }
+    .piece {
+      display: grid;
+      gap: 2px;
+      cursor: grab;
+      transform: scale(.56);
+      transform-origin: center;
+      filter: drop-shadow(0 7px 6px rgba(5,25,60,.20));
+      transition: opacity .28s cubic-bezier(.22,.61,.36,1), transform .32s cubic-bezier(.22,.61,.36,1), filter .22s ease;
+    }
+    .piece.dragging {
+      position: fixed;
+      z-index: 100;
+      pointer-events: none;
+      transform: scale(.94);
+      filter: drop-shadow(0 16px 12px rgba(4,18,48,.42));
+      transition: transform .18s cubic-bezier(.22,.61,.36,1), filter .18s ease;
+    }
+    .piece.used { opacity: 0; transform: scale(.2); pointer-events: none; }
+    .block {
+      width: 25px;
+      height: 25px;
+      border-radius: 3px;
+      box-shadow:
+        inset 2px 2px rgba(255,255,255,.22),
+        inset -3px -3px rgba(0,0,0,.17);
+      position: relative;
+    }
+    .block::after {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      border-radius: 2px;
+      border-top: 1px solid rgba(255,255,255,.12);
+    }
+    .piece.dragging .block {
+      animation: blockGlow .72s ease-in-out infinite alternate;
+    }
+    @keyframes blockGlow {
+      to { filter: brightness(1.22) saturate(1.2); box-shadow: inset 2px 2px rgba(255,255,255,.32), inset -3px -3px rgba(0,0,0,.12), 0 0 12px rgba(255,255,255,.22); }
+    }
+    .blue { background: linear-gradient(135deg,#3e91ff,#1763ce); }
+    .orange { background: linear-gradient(135deg,#ffb05b,#e78332); }
+    .red { background: linear-gradient(135deg,#ff6661,#c83a3a); }
+    .purple { background: linear-gradient(135deg,#bd79f4,#7f4dcc); }
+    .green { background: linear-gradient(135deg,#69db73,#24a64a); }
+    .yellow { background: linear-gradient(135deg,#ffd96c,#edb52f); }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: grid;
+      place-items: center;
+      background: rgba(8, 31, 70, .58);
+      backdrop-filter: blur(10px);
+      opacity: 0;
+      visibility: hidden;
+      transition: .22s;
+    }
+    .modal.open { opacity: 1; visibility: visible; }
+    .panel {
+      width: min(390px, calc(100vw - 36px));
+      border: 1px solid rgba(255,255,255,.10);
+      border-radius: 20px;
+      background: linear-gradient(145deg, rgba(44,101,174,.97), rgba(25,70,126,.97));
+      box-shadow: 0 28px 70px rgba(5,20,50,.38);
+      padding: 24px;
+      transform: translateY(18px) scale(.96);
+      transition: .24s cubic-bezier(.2,.8,.2,1);
+    }
+    .modal.open .panel { transform: translateY(0) scale(1); }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .panel h2 { margin: 0; font-size: 24px; }
+    .close {
+      width: 38px; height: 38px; border: 0; border-radius: 50%;
+      background: rgba(255,255,255,.10); color: white; cursor: pointer;
+      font-size: 20px;
+    }
+    .setting-row {
+      min-height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255,255,255,.08);
+      color: #dcecff;
+    }
+    .switch {
+      width: 54px; height: 30px; border: 0; border-radius: 20px;
+      padding: 4px; background: rgba(12,43,79,.45); cursor: pointer;
+    }
+    .switch::after {
+      content: ""; display: block; width: 22px; height: 22px;
+      border-radius: 50%; background: #99add0; transition: .20s;
+    }
+    .switch.on { background: #ffc94b; box-shadow: 0 0 18px rgba(255,201,75,.28); }
+    .switch.on::after { background: white; transform: translateX(24px); }
+    .action {
+      width: 100%; height: 50px; margin-top: 18px;
+      border: 0; border-radius: 12px;
+      background: linear-gradient(135deg,#ffcf5b,#e9a72f);
+      color: #24405f; font-weight: 900; cursor: pointer;
+      box-shadow: 0 8px 20px rgba(173,112,24,.24);
+    }
+    .gameover .score { font-size: 56px; color: #fff1a8; }
+    .gameover-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    @media (max-height: 720px) {
+      .game { grid-template-rows: 92px min(55vh, 430px) 1fr; min-height: 560px; }
+      .top { padding-top: 16px; }
+      .tray { height: 130px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="particles" aria-hidden="true"></div>
+  <main class="game">
+    <header class="top">
+      <div class="crown">
+        <svg viewBox="0 0 24 24"><path d="M3 7l4 4 5-7 5 7 4-4-2 10H5L3 7zm3 12h12v2H6v-2z"/></svg>
+        <span id="best">9042</span>
+      </div>
+      <div class="score" id="score">0</div>
+      <button class="settings" id="settingsButton" aria-label="Settings">
+        <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.2 7.2 0 0 0-1.62-.94L14.38 2.8a.49.49 0 0 0-.49-.4h-3.84a.49.49 0 0 0-.49.4l-.36 2.52c-.58.24-1.12.56-1.62.94l-2.39-.96a.49.49 0 0 0-.61.22L2.66 9.84a.49.49 0 0 0 .12.64l2.03 1.58c-.05.31-.08.64-.08.94s.03.63.08.94l-2.03 1.58a.49.49 0 0 0-.12.64l1.92 3.32c.12.22.38.31.61.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.52c.04.23.24.4.49.4h3.84c.25 0 .45-.17.49-.4l.36-2.52c.58-.24 1.12-.56 1.62-.94l2.39.96c.23.09.49 0 .61-.22l1.92-3.32a.49.49 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5z"/></svg>
+      </button>
+    </header>
+
+    <section class="board-wrap">
+      <div class="board" id="board"></div>
+    </section>
+
+    <section class="tray" id="tray"></section>
+  </main>
+
+  <div class="modal" id="settingsModal">
+    <div class="panel">
+      <div class="panel-head"><h2>Settings</h2><button class="close" id="closeSettings">×</button></div>
+      <div class="setting-row"><span>Sound effects</span><button class="switch on" id="soundSwitch" aria-label="Sound effects"></button></div>
+      <div class="setting-row"><span>Vibration</span><button class="switch on" id="vibrationSwitch" aria-label="Vibration"></button></div>
+      <div class="setting-row"><span>Fast animations</span><button class="switch on" id="animationSwitch" aria-label="Animations"></button></div>
+      <button class="action" id="restartButton">Restart game</button>
+    </div>
+  </div>
+
+  <div class="modal" id="gameOverModal">
+    <div class="panel gameover">
+      <div class="panel-head"><h2>Game over</h2></div>
+      <div class="score" id="finalScore">0</div>
+      <div class="gameover-actions">
+        <button class="action" id="retryButton">Retry</button>
+        <button class="action" id="menuButton" style="background:linear-gradient(135deg,#82c4ff,#4a91d7)">Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const boardEl = document.getElementById("board");
+    const trayEl = document.getElementById("tray");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const settingsModal = document.getElementById("settingsModal");
+    const gameOverModal = document.getElementById("gameOverModal");
+    const size = 10;
+    const colors = ["blue","orange","red","purple","green","yellow"];
+    let board = Array.from({length:size}, () => Array(size).fill(null));
+    let score = 0;
+    let best = Number(localStorage.getItem("block-best") || 9042);
+    let sound = true;
+    let vibration = true;
+    let fastAnimations = true;
+    let drag = null;
+    let audioContext = null;
+    let lineCombo = 0;
+
+    bestEl.textContent = best;
+
+    function tone(freq = 520, duration = .04) {
+      if (!sound) return;
+      if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioContext.state === "suspended") audioContext.resume();
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.value = .028;
+      osc.connect(gain);
+      gain.connect(audioContext.destination);
+      osc.start();
+      osc.stop(audioContext.currentTime + duration);
+    }
+
+    function playPlacementSound() {
+      if (!sound) return;
+      tone(430, .045);
+      setTimeout(() => tone(610, .038), 42);
+    }
+
+    function playClearSound(lines, blocks) {
+      if (!sound) return;
+      const notes = [520, 650, 780, 960];
+      notes.slice(0, Math.min(4, 1 + lines + Math.floor(blocks / 20))).forEach((n,i) => {
+        setTimeout(() => tone(n, .09), i * 52);
+      });
+    }
+
+    function burstAt(rect, color = "#ffd96c", count = 12) {
+      const host = document.getElementById("particles");
+      for (let i=0;i<count;i++) {
+        const p = document.createElement("span");
+        p.className = "particle";
+        p.style.left = `${rect.left + rect.width/2}px`;
+        p.style.top = `${rect.top + rect.height/2}px`;
+        p.style.background = color;
+        p.style.color = color;
+        p.style.setProperty("--dx", `${(Math.random()-.5)*180}px`);
+        p.style.setProperty("--dy", `${(Math.random()-.68)*150}px`);
+        p.style.setProperty("--spin", `${Math.round(Math.random()*360)}deg`);
+        host.appendChild(p);
+        setTimeout(() => p.remove(), 760);
+      }
+    }
+
+    function colorMap(color) {
+      return {
+        blue:"#4f9fff", orange:"#ffad59", red:"#ff6868",
+        purple:"#c36cf4", green:"#61d77a", yellow:"#ffd96c"
+      }[color] || "#ffd96c";
+    }
+
+    function vibrate(ms = 12) {
+      if (vibration && navigator.vibrate) navigator.vibrate(ms);
+    }
+
+    function renderBoard() {
+      boardEl.innerHTML = "";
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.dataset.row = r;
+          cell.dataset.col = c;
+          if (board[r][c]) {
+            cell.classList.add("filled", board[r][c]);
+          }
+          boardEl.appendChild(cell);
+        }
+      }
+    }
+
+    function makePiece() {
+      const shapes = [
+        [[1],[1],[1]],
+        [[1,1],[1,1]],
+        [[1,1,1]],
+        [[1,1]],
+        [[1,1,1],[1,1,1]],
+        [[1,0],[1,1]],
+        [[0,1],[1,1]],
+        [[1,1,1],[0,1,0]],
+        [[1,1],[1,0]],
+        [[1]],
+        [[1,1,1],[1,1,1],[1,1,1]],
+        [[1,1,1,1]],
+        [[1,1,0],[0,1,1]],
+        [[0,1,1],[1,1,0]],
+        [[1,1,1],[1,0,0]],
+        [[1,1,1],[0,0,1]],
+        [[1,0],[1,0],[1,1]],
+        [[0,1],[0,1],[1,1]],
+        [[1,1,1,1,1]],
+        [[1],[1],[1],[1],[1]]
+      ];
+      const shape = shapes[Math.floor(Math.random() * shapes.length)];
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      return {shape, color};
+    }
+
+    function renderTray() {
+      trayEl.innerHTML = "";
+      for (let i = 0; i < 3; i++) {
+        const slot = document.createElement("div");
+        slot.className = "piece-slot";
+        const data = makePiece();
+        const piece = document.createElement("div");
+        piece.className = "piece";
+        piece.dataset.index = i;
+        piece.dataset.shape = JSON.stringify(data.shape);
+        piece.dataset.color = data.color;
+        piece.style.gridTemplateColumns = `repeat(${data.shape[0].length},25px)`;
+        piece.style.gridTemplateRows = `repeat(${data.shape.length},25px)`;
+        data.shape.forEach(row => row.forEach(on => {
+          const block = document.createElement("span");
+          block.className = on ? `block ${data.color}` : "block";
+          if (!on) block.style.visibility = "hidden";
+          piece.appendChild(block);
+        }));
+        piece.addEventListener("pointerdown", startDrag);
+        slot.appendChild(piece);
+        trayEl.appendChild(slot);
+      }
+    }
+
+    function startDrag(event) {
+      if (event.button !== undefined && event.button !== 0) return;
+      const piece = event.currentTarget;
+      if (piece.classList.contains("used")) return;
+      const rect = piece.getBoundingClientRect();
+      piece.style.transition = "transform .18s cubic-bezier(.22,.61,.36,1), filter .18s ease";
+      const shapeIndex = piece.dataset.index;
+      const blocks = [...piece.querySelectorAll(".block")].filter(b => b.style.visibility !== "hidden");
+      const colMatch = piece.style.gridTemplateColumns.match(/repeat\((\d+)/);
+      const rowMatch = piece.style.gridTemplateRows.match(/repeat\((\d+)/);
+      const gridData = colMatch ? Number(colMatch[1]) : 1;
+      const rowCount = rowMatch ? Number(rowMatch[1]) : 1;
+      drag = {
+        piece,
+        slotRect: rect,
+        shape: currentPieceShape(piece),
+        color: piece.dataset.color || "blue",
+        rowCount,
+        colCount: gridData,
+        grabX: event.clientX - rect.left,
+        grabY: event.clientY - rect.top
+      };
+      piece.setPointerCapture?.(event.pointerId);
+      piece.classList.add("dragging");
+      const boardRect = boardEl.getBoundingClientRect();
+      const cellSize = (boardRect.width - 18) / size;
+      piece.style.gridTemplateColumns = `repeat(${gridData}, ${cellSize}px)`;
+      piece.style.gridTemplateRows = `repeat(${rowCount}, ${cellSize}px)`;
+      piece.querySelectorAll(".block").forEach(block => {
+        block.style.width = `${cellSize}px`;
+        block.style.height = `${cellSize}px`;
+      });
+      piece.style.left = `${event.clientX - drag.grabX}px`;
+      piece.style.top = `${event.clientY - drag.grabY}px`;
+      piece.addEventListener("pointermove", moveDrag);
+      piece.addEventListener("pointerup", endDrag, {once:true});
+      tone(260, .025);
+    }
+
+    function currentPieceShape(piece) {
+      if (piece.dataset.shape) return JSON.parse(piece.dataset.shape);
+      return [[1]];
+    }
+
+    function moveDrag(event) {
+      if (!drag) return;
+      const piece = drag.piece;
+      const targetLeft = event.clientX - drag.grabX;
+      const targetTop = event.clientY - drag.grabY;
+      piece.style.left = `${targetLeft}px`;
+      piece.style.top = `${targetTop}px`;
+      clearPreview();
+      const point = findBoardPoint(piece);
+      if (!point) return;
+      const valid = canPlace(point.r, point.c, drag.shape);
+      showPreview(point.r, point.c, drag.shape, valid);
+      drag.target = valid ? point : null;
+    }
+
+    function findBoardPoint(piece) {
+      const rect = boardEl.getBoundingClientRect();
+      const ghost = piece.getBoundingClientRect();
+      if (ghost.right < rect.left || ghost.left > rect.right || ghost.bottom < rect.top || ghost.top > rect.bottom) return null;
+      const cellW = rect.width / size;
+      const cellH = rect.height / size;
+      const c = Math.round((ghost.left - rect.left) / cellW);
+      const r = Math.round((ghost.top - rect.top) / cellH);
+      if (r < 0 || c < 0 || r >= size || c >= size) return null;
+      return {r, c};
+    }
+
+    function canPlace(r,c,shape) {
+      for (let y=0;y<shape.length;y++) {
+        for (let x=0;x<shape[y].length;x++) {
+          if (!shape[y][x]) continue;
+          const rr=r+y, cc=c+x;
+          if (rr<0 || cc<0 || rr>=size || cc>=size || board[rr][cc]) return false;
+        }
+      }
+      return true;
+    }
+
+    function clearPreview() {
+      document.querySelectorAll(".cell.preview,.cell.invalid").forEach(c => c.classList.remove("preview","invalid"));
+    }
+
+    function showPreview(r,c,shape,valid) {
+      for (let y=0;y<shape.length;y++) {
+        for (let x=0;x<shape[y].length;x++) {
+          if (!shape[y][x]) continue;
+          const cell = boardEl.children[(r+y)*size+(c+x)];
+          if (cell) cell.classList.add(valid ? "preview" : "invalid");
+        }
+      }
+    }
+
+    function endDrag(event) {
+      if (!drag) return;
+      const piece = drag.piece;
+      piece.removeEventListener("pointermove", moveDrag);
+      clearPreview();
+      if (drag.target) {
+        placePiece(drag.target.r, drag.target.c, drag.shape, drag.color);
+        burstAt(piece.getBoundingClientRect(), colorMap(drag.color), 10);
+        playPlacementSound();
+        piece.classList.remove("dragging");
+        piece.classList.add("used");
+        vibrate(18);
+        tone(620, .055);
+      } else {
+        piece.classList.remove("dragging");
+        piece.style.transition = "left .32s cubic-bezier(.22,.61,.36,1), top .32s cubic-bezier(.22,.61,.36,1), transform .32s cubic-bezier(.22,.61,.36,1)";
+        piece.style.left = "";
+        piece.style.top = "";
+      }
+      piece.style.gridTemplateColumns = `repeat(${drag.colCount},25px)`;
+      piece.style.gridTemplateRows = `repeat(${drag.rowCount},25px)`;
+      piece.querySelectorAll(".block").forEach(block => {
+        block.style.width = "25px";
+        block.style.height = "25px";
+      });
+      drag = null;
+      checkTray();
+      checkGameOver();
+    }
+
+    function placePiece(r,c,shape,color) {
+      shape.forEach((row,y) => row.forEach((on,x) => {
+        if (on) board[r+y][c+x] = color;
+      }));
+      const blockCount = shape.flat().filter(Boolean).length;
+      score += blockCount * 10;
+      updateScore();
+      renderBoard();
+      clearLines();
+    }
+
+    function clearLines() {
+      const rows = [], cols = [];
+      for (let r=0;r<size;r++) if (board[r].every(Boolean)) rows.push(r);
+      for (let c=0;c<size;c++) if (board.every(row=>row[c])) cols.push(c);
+      const cells = [];
+      rows.forEach(r=>{for(let c=0;c<size;c++) cells.push([r,c]);});
+      cols.forEach(c=>{for(let r=0;r<size;r++) if(!cells.some(x=>x[0]===r&&x[1]===c)) cells.push([r,c]);});
+      if (!cells.length) {
+        lineCombo = 0;
+        return;
+      }
+      lineCombo++;
+      cells.forEach(([r,c]) => {
+        const cell = boardEl.children[r*size+c];
+        if (cell) {
+          cell.classList.add("clear");
+          burstAt(cell.getBoundingClientRect(), colorMap(board[r][c] || "yellow"), 2);
+        }
+      });
+      playClearSound(rows.length + cols.length, cells.length);
+      vibrate(30);
+      setTimeout(() => {
+        cells.forEach(([r,c])=>board[r][c]=null);
+        const lineBonus = (rows.length + cols.length) * 100;
+        const blockBonus = cells.length * 2;
+        const comboBonus = lineCombo > 1 ? (lineCombo - 1) * 150 : 0;
+        score += lineBonus + blockBonus + comboBonus;
+        updateScore();
+        renderBoard();
+      }, fastAnimations ? 390 : 650);
+    }
+
+    function updateScore() {
+      scoreEl.textContent = score;
+      scoreEl.classList.remove("bump");
+      void scoreEl.offsetWidth;
+      scoreEl.classList.add("bump");
+      if (score > best) {
+        best = score;
+        bestEl.textContent = best;
+        localStorage.setItem("block-best", String(best));
+      }
+    }
+
+    function checkTray() {
+      const active = [...document.querySelectorAll(".piece")].filter(p=>!p.classList.contains("used"));
+      if (!active.length) setTimeout(renderTray, 180);
+    }
+
+    function checkGameOver() {
+      setTimeout(() => {
+        const pieces = [...document.querySelectorAll(".piece")].filter(p=>!p.classList.contains("used"));
+        const possible = pieces.some(piece => {
+          const shape = currentPieceShape(piece);
+          for(let r=0;r<size;r++) for(let c=0;c<size;c++) if(canPlace(r,c,shape)) return true;
+          return false;
+        });
+        if (pieces.length && !possible) {
+          document.getElementById("finalScore").textContent = score;
+          gameOverModal.classList.add("open");
+        }
+      }, 430);
+    }
+
+    function resetGame() {
+      board = Array.from({length:size}, () => Array(size).fill(null));
+      score = 0;
+      lineCombo = 0;
+      updateScore();
+      renderBoard();
+      renderTray();
+      settingsModal.classList.remove("open");
+      gameOverModal.classList.remove("open");
+      tone(480, .08);
+    }
+
+    settingsModal.addEventListener("click", e=>{if(e.target===settingsModal) settingsModal.classList.remove("open");});
+    document.getElementById("settingsButton").addEventListener("click",()=>settingsModal.classList.add("open"));
+    document.getElementById("closeSettings").addEventListener("click",()=>settingsModal.classList.remove("open"));
+    document.getElementById("restartButton").addEventListener("click",resetGame);
+    document.getElementById("retryButton").addEventListener("click",resetGame);
+    document.getElementById("menuButton").addEventListener("click",()=>gameOverModal.classList.remove("open"));
+
+    document.getElementById("soundSwitch").addEventListener("click",e=>{e.currentTarget.classList.toggle("on"); sound=e.currentTarget.classList.contains("on");});
+    document.getElementById("vibrationSwitch").addEventListener("click",e=>{e.currentTarget.classList.toggle("on"); vibration=e.currentTarget.classList.contains("on");});
+    document.getElementById("animationSwitch").addEventListener("click",e=>{e.currentTarget.classList.toggle("on"); fastAnimations=e.currentTarget.classList.contains("on");});
+
+    board = Array.from({length:size}, () => Array(size).fill(null));
+    renderBoard();
+    renderTray();
+  </script>
+</body>
+</html>
